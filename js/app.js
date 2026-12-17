@@ -23,6 +23,20 @@ const VIEWS = {
 // Static chrome: icons + flag
 $('#logo').innerHTML = FLAG;
 $('#gear').innerHTML = icon('settings');
+
+// Light / dark theme (light by default)
+const drawTheme = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  $('#themeBtn').innerHTML = dark ? `${icon('sun')}<span>Light</span>` : `${icon('moon')}<span>Dark</span>`;
+  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#ffffff';
+};
+$('#themeBtn').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('chileno.theme', next);
+  drawTheme();
+};
+drawTheme();
 $$('.tabbar button').forEach((b) => b.insertAdjacentHTML('afterbegin', icon(b.dataset.ic)));
 const TABS = ['watch', 'translate', 'chat', 'words', 'progress'];
 

@@ -33,11 +33,11 @@ export function mount(root) {
     root.innerHTML = `
       <div class="hero"><h1>Your <span class="g">progress</span></h1><p>Time you spent learning, on every device.</p></div>
       <div class="kpis stagger">
-        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#4f7cff,#9b6bff)">${icon('clock')}</div><div class="v">${fmtDur(totalTime(by[today]))}</div><div class="l">Today</div></div>
-        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#06b6d4,#3b82f6)">${icon('calendar')}</div><div class="v">${fmtDur(sumDays(week))}</div><div class="l">Last 7 days</div></div>
-        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#10b981,#06b6d4)">${icon('chart')}</div><div class="v">${fmtDur(sumDays(allDays))}</div><div class="l">All time</div></div>
-        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#f97316,#ef4444)">${icon('flame')}</div><div class="v">${streak}</div><div class="l">Day streak</div></div>
-        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#ef4444,#ec4899)">${icon('film')}</div><div class="v">${fmtDur(sumDays(allDays, 't_video'))}</div><div class="l">Watching videos</div></div>
+        <div class="kpi"><div class="ki">${icon('clock')}</div><div class="v">${fmtDur(totalTime(by[today]))}</div><div class="l">Today</div></div>
+        <div class="kpi"><div class="ki">${icon('calendar')}</div><div class="v">${fmtDur(sumDays(week))}</div><div class="l">Last 7 days</div></div>
+        <div class="kpi"><div class="ki">${icon('chart')}</div><div class="v">${fmtDur(sumDays(allDays))}</div><div class="l">All time</div></div>
+        <div class="kpi"><div class="ki red">${icon('flame')}</div><div class="v">${streak}</div><div class="l">Day streak</div></div>
+        <div class="kpi"><div class="ki red">${icon('film')}</div><div class="v">${fmtDur(sumDays(allDays, 't_video'))}</div><div class="l">Watching videos</div></div>
       </div>
 
       <div class="card" style="margin-top:14px">

@@ -5,11 +5,11 @@ const DATA_KEY = 'chileno.data';
 const LOCAL_KEY = 'chileno.local';
 
 export const FEATURES = {
-  video: { label: 'Watching', color: '#4f7cff' },
-  translate: { label: 'Translator', color: '#34d399' },
-  screenshot: { label: 'Screenshots', color: '#b78bff' },
-  chat: { label: 'Chat', color: '#ff8a4c' },
-  words: { label: 'Words', color: '#22d3ee' },
+  video: { label: 'Watching', color: '#0039A6' },
+  translate: { label: 'Translator', color: '#D52B1E' },
+  screenshot: { label: 'Screenshots', color: '#6d8fd6' },
+  chat: { label: 'Chat', color: '#f08a80' },
+  words: { label: 'Words', color: '#9ca3af' },
 };
 export const COUNTERS = {
   lookups: 'Words looked up',

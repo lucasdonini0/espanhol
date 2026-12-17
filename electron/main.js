@@ -20,7 +20,7 @@ let win;
 function createWindow() {
   win = new BrowserWindow({
     width: 1100, height: 820, minWidth: 380, minHeight: 500,
-    backgroundColor: '#0b1120',
+    backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     icon: path.join(ROOT, 'icons', 'icon-512.png'),
     webPreferences: { contextIsolation: true, sandbox: true },
