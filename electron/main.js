@@ -55,6 +55,8 @@ function cleanOldInstallers() {
 function setupUpdates() {
   if (!app.isPackaged) return;
   cleanOldInstallers();
+  // Right after an update the installer is still running and locks its own file: try again later.
+  setTimeout(cleanOldInstallers, 30 * 1000);
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-downloaded', async (info) => {
