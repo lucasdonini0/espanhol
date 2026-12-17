@@ -33,10 +33,23 @@ function createWindow() {
   });
 }
 
+const newer = (a, b) => {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+};
+
 function cleanOldInstallers() {
-  // electron-updater keeps downloaded installers in %LOCALAPPDATA%\chileno-updater
-  const dir = path.join(process.env.LOCALAPPDATA || app.getPath('cache'), `${app.getName()}-updater`);
-  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  // electron-updater keeps downloaded installers in %LOCALAPPDATA%\chileno-updater\pending.
+  // Delete them once they're installed; keep one that is still waiting to be installed.
+  const dir = path.join(process.env.LOCALAPPDATA || app.getPath('cache'), `${app.getName().toLowerCase()}-updater`);
+  try {
+    const pending = path.join(dir, 'pending');
+    const files = fs.existsSync(pending) ? fs.readdirSync(pending) : [];
+    const exe = files.find((f) => f.endsWith('.exe'));
+    const v = exe?.match(/(\d+\.\d+\.\d+)/)?.[1];
+    if (!v || !newer(v, app.getVersion())) fs.rmSync(dir, { recursive: true, force: true });
+  } catch {}
 }
 
 function setupUpdates() {
