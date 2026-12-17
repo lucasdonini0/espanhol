@@ -1,0 +1,72 @@
+// Windows desktop app: serves the web app from a private app:// origin and updates itself
+// from GitHub Releases. The installer replaces the old version in place, and leftover
+// downloaded installers are deleted, so old versions don't pile up.
+const { app, BrowserWindow, protocol, net, shell, dialog } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { autoUpdater } = require('electron-updater');
+
+const ROOT = path.join(__dirname, '..');
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'app',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+}]);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1100, height: 820, minWidth: 380, minHeight: 500,
+    backgroundColor: '#0b1120',
+    autoHideMenuBar: true,
+    icon: path.join(ROOT, 'icons', 'icon-512.png'),
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  win.loadURL('app://chileno/index.html');
+  // Links (GitHub, Groq…) open in the normal browser
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('app://')) { e.preventDefault(); shell.openExternal(url); }
+  });
+}
+
+function cleanOldInstallers() {
+  // electron-updater keeps downloaded installers in %LOCALAPPDATA%\chileno-updater
+  const dir = path.join(process.env.LOCALAPPDATA || app.getPath('cache'), `${app.getName()}-updater`);
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+}
+
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  cleanOldInstallers();
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', async (info) => {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0,
+      title: 'Update ready', message: `Chileno ${info.version} is ready. Restart to update?`,
+    });
+    if (response === 0) autoUpdater.quitAndInstall(true, true);
+  });
+  autoUpdater.on('error', () => {});
+  autoUpdater.checkForUpdates().catch(() => {});
+  setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
+}
+
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+app.whenReady().then(() => {
+  protocol.handle('app', (req) => {
+    const { pathname } = new URL(req.url);
+    const file = path.normalize(path.join(ROOT, decodeURIComponent(pathname)));
+    if (!file.startsWith(ROOT)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+  createWindow();
+  setupUpdates();
+});
+
+app.on('window-all-closed', () => app.quit());

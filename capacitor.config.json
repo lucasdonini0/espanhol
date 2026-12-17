@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.lucasdonini0.chileno",
+  "appName": "Chileno",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}

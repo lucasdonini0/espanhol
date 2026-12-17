@@ -1,6 +1,8 @@
 import { data, local, setActiveFeature } from './store.js';
 import { startAutoSync, sync, onSyncStatus } from './sync.js';
 import { $, $$, toast } from './ui.js';
+import { speak } from './tts.js';
+import { checkForUpdate } from './updater.js';
 import * as watch from './views/watch.js';
 import * as translate from './views/translate.js';
 import * as chat from './views/chat.js';
@@ -31,6 +33,12 @@ function route() {
   window.scrollTo(0, 0);
 }
 
+// Any element with data-say reads its text aloud
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-say]');
+  if (s) { e.stopPropagation(); speak(s.dataset.say, { slow: !!s.dataset.slow }); }
+}, true);
+
 document.addEventListener('click', (e) => {
   const n = e.target.closest('[data-nav]');
   if (n) { location.hash = n.dataset.nav; }
@@ -51,4 +59,5 @@ if (!local.github.token && !data.keys.groq && !location.hash) location.hash = 's
 route();
 startAutoSync();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.hostname.endsWith('github.io')) navigator.serviceWorker.register('sw.js').catch(() => {});
+checkForUpdate();

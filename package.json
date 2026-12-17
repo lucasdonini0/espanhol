@@ -1,0 +1,58 @@
+{
+  "name": "chileno",
+  "productName": "Chileno",
+  "version": "1.0.0",
+  "description": "Learn Chilean Spanish",
+  "author": "lucasdonini0",
+  "private": true,
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "web": "node scripts/copy-web.mjs",
+    "dist:win": "electron-builder --win --publish never",
+    "android": "node scripts/copy-web.mjs && npx cap sync android"
+  },
+  "build": {
+    "appId": "io.github.lucasdonini0.chileno",
+    "productName": "Chileno",
+    "files": [
+      "electron/**",
+      "index.html",
+      "manifest.webmanifest",
+      "css/**",
+      "js/**",
+      "icons/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icons/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Chileno-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "lucasdonini0",
+        "repo": "espanhol"
+      }
+    ]
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -117,7 +117,7 @@ function renderPlayer(root) {
     tl.innerHTML = segs.map((s, i) => `
       <div class="seg-line" data-i="${i}">
         <div class="t" data-seek="${i}">${fmtClock(s.start)}</div>
-        <div><div>${wordSpans(s.text, isSaved)}</div>${prefs.en && tr.en?.[i] ? `<div class="en">${esc(tr.en[i])}</div>` : ''}</div>
+        <div class="grow"><div>${wordSpans(s.text, isSaved)} <button class="btn sm ghost" data-say="${esc(s.text)}" title="Read aloud">🔊</button></div>${prefs.en && tr.en?.[i] ? `<div class="en">${esc(tr.en[i])}</div>` : ''}</div>
       </div>`).join('');
   };
   const drawCap = () => {

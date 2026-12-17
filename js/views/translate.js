@@ -68,9 +68,9 @@ function drawResult(out) {
   const fmt = (t) => (isEs ? wordSpans(t, isSaved) : esc(t));
   out.innerHTML = `
     <div class="card tr-out" style="margin-top:12px">
-      <div class="row"><div class="big grow">${fmt(r.translation)}</div><button class="btn sm" id="copy">Copy</button></div>
+      <div class="row"><div class="big grow">${fmt(r.translation)}</div><button class="btn sm" data-say="${esc(isEs ? r.translation : state.text)}">🔊</button><button class="btn sm" id="copy">Copy</button></div>
       ${r.alternatives?.length ? `<div style="margin-top:14px"><h3>Other ways to say it</h3>${r.alternatives.map((a) => `
-        <div class="alt"><div class="row"><span class="grow">${fmt(a.text)}</span><span class="pill ${esc(a.register)}">${esc(a.register)}</span></div>
+        <div class="alt"><div class="row"><span class="grow">${fmt(a.text)}</span>${isEs ? `<button class="btn sm ghost" data-say="${esc(a.text)}">🔊</button>` : ''}<span class="pill ${esc(a.register)}">${esc(a.register)}</span></div>
         ${a.note ? `<div class="muted small">${esc(a.note)}</div>` : ''}</div>`).join('')}</div>` : ''}
       ${r.notes ? `<div class="wc-sec"><h3>Notes</h3><div class="wc-note">${esc(r.notes)}</div></div>` : ''}
       ${isEs ? '<div class="muted small" style="margin-top:10px">Tap a Spanish word for details.</div>' : ''}
@@ -134,7 +134,7 @@ function drawShotResult(out) {
       <div class="wc-note" style="margin-top:12px">${esc(r.summary)}</div>
       <div style="margin-top:10px">${r.lines.map((l) => `
         <div class="shot-line">
-          <div class="o">${origEs ? wordSpans(l.original, isSaved) : esc(l.original)}</div>
+          <div class="o">${origEs ? wordSpans(l.original, isSaved) : esc(l.original)} <button class="btn sm ghost" data-say="${esc(origEs ? l.original : l.translation)}">🔊</button></div>
           <div><b>${origEs ? esc(l.translation) : wordSpans(l.translation, isSaved)}</b></div>
           ${l.note ? `<div class="muted small">${esc(l.note)}</div>` : ''}
         </div>`).join('')}</div>

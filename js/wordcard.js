@@ -1,6 +1,7 @@
 import { lookupWord } from './ai.js';
 import { idb, count, saveWord, isSaved, removeWord, vocabId } from './store.js';
 import { openSheet, esc, errorBox, toast } from './ui.js';
+import { speak, stop } from './tts.js';
 
 const POS_ICON = { noun: '📦', verb: '⚡', adjective: '🎨', adverb: '↗', expression: '💬', interjection: '❗' };
 
@@ -10,13 +11,17 @@ export function renderCard(c, { sentence = '', saved = false } = {}) {
       <div><b>${esc(s.word)}</b> <span class="muted">— ${esc(s.english)}</span></div>
       <div class="row" style="justify-content:flex-end"><span class="pill ${esc(s.register)}">${esc(s.register)}</span><span class="small muted">${esc(s.where)}</span></div>
     </div>`).join('');
-  const ex = (c.examples || []).map((e) => `<div class="ex"><div>${esc(e.es)}</div><div class="muted small">${esc(e.en)}</div></div>`).join('');
+  const ex = (c.examples || []).map((e) => `<div class="ex"><div>${esc(e.es)} <button class="btn sm ghost" data-say="${esc(e.es)}">🔊</button></div><div class="muted small">${esc(e.en)}</div></div>`).join('');
   return `
     <div class="wc-head">
       <span class="wc-word">${esc(c.word)}</span>
       ${c.lemma && c.lemma.toLowerCase() !== c.word.toLowerCase() ? `<span class="wc-lemma">from <b>${esc(c.lemma)}</b></span>` : ''}
     </div>
-    <div class="row" style="margin-top:6px">
+    <div class="row" style="margin-top:8px">
+      <button class="btn sm" data-say="${esc(c.word)}">🔊 Word</button>
+      ${sentence ? `<button class="btn sm" data-say="${esc(sentence)}">🔊 Sentence</button><button class="btn sm" data-say="${esc(sentence)}" data-slow="1">🐢 Slow</button>` : ''}
+    </div>
+    <div class="row" style="margin-top:8px">
       <span class="pill">${POS_ICON[c.part_of_speech] || '•'} ${esc(c.part_of_speech)}${c.gender ? ' · ' + esc(c.gender) : ''}</span>
       <span class="pill ${esc(c.register)}">${esc(c.register)}</span>
     </div>
@@ -35,7 +40,8 @@ export function renderCard(c, { sentence = '', saved = false } = {}) {
 }
 
 export async function showWordCard(word, sentence, { onClose, onSavedChange } = {}) {
-  const body = openSheet(`<div class="row"><span class="spinner"></span> <span>Looking up <b>${esc(word)}</b>…</span></div>`, onClose);
+  speak(word);
+  const body = openSheet(`<div class="row"><span class="spinner"></span> <span>Looking up <b>${esc(word)}</b>…</span></div>`, () => { stop(); onClose?.(); });
   const key = `${word.toLowerCase()}|${(sentence || '').toLowerCase()}`;
   let card = await idb.get('cache', key).catch(() => null);
   if (!card) {

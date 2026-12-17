@@ -82,7 +82,7 @@ function drawChat(root, start = false) {
       }
       return `<div class="msg bot"><div>${wordSpans(m.text, isSaved)}</div>
         ${m.showEn ? `<div class="en">${esc(m.en)}</div>` : ''}
-        <div class="tools"><button data-en="${i}">${m.showEn ? 'Hide' : 'Show'} English</button></div></div>`;
+        <div class="tools"><button data-say="${esc(m.text)}">🔊 Listen</button> <button data-en="${i}">${m.showEn ? 'Hide' : 'Show'} English</button></div></div>`;
     }).join('') + (typing ? '<div class="msg bot"><span class="spinner"></span></div>' : '');
     log.scrollTop = log.scrollHeight;
   };
