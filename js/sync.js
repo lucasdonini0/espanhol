@@ -87,7 +87,7 @@ export function merge(a, b) {
 
 function forUpload(d) {
   const copy = structuredClone(d);
-  if (!d.settings?.syncKeys) copy.keys = { updatedAt: d.keys?.updatedAt || 0, anthropic: '', groq: '' };
+  if (!d.settings?.syncKeys) copy.keys = { updatedAt: d.keys?.updatedAt || 0, groq: '' };
   return copy;
 }
 

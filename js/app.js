@@ -47,7 +47,7 @@ $('#syncBtn').onclick = () => {
   sync().then(() => { toast('Synced ✓'); route(); }).catch((e) => toast(e.message, 5000));
 };
 
-if (!local.github.token && !data.keys.anthropic && !location.hash) location.hash = 'settings';
+if (!local.github.token && !data.keys.groq && !location.hash) location.hash = 'settings';
 route();
 startAutoSync();
 

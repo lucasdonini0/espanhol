@@ -1,74 +1,71 @@
-// AI services: Claude (word cards, translation, screenshots, chat) and Groq Whisper (video transcription).
+// AI services — all free through one Groq API key:
+// text (word cards, translator, chat) on gpt-oss, screenshots on a vision model, captions on Whisper.
 import { data } from './store.js';
 
-const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.22.0';
-let clientPromise = null;
-let clientKey = '';
-
-export const MODELS = [
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 — best quality ($4 / $20 per M tokens)' },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 — balanced ($2 / $10 per M tokens)' },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 — cheapest & fastest ($0.10 / $0.50 per M tokens)' },
-];
-
-async function claude() {
-  const key = data.keys.anthropic;
-  if (!key) throw new Error('Add your Anthropic API key in Settings first.');
-  if (!clientPromise || clientKey !== key) {
-    clientKey = key;
-    clientPromise = import(SDK_URL).then(({ default: Anthropic }) =>
-      // This is a personal app: the key lives only on your own devices (and your private data repo).
-      new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }));
-  }
-  return clientPromise;
-}
+const GROQ = 'https://api.groq.com/openai/v1';
+// Tried in order; when one hits its free daily limit, the next one takes over.
+const TEXT_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+const VISION_MODELS = ['qwen/qwen3.8-27b', 'meta-models/muse-spark-open'];
 
 const STYLE = `You are an expert tutor of CHILEAN Spanish (Spanish as spoken in Chile, especially Santiago) for an English-speaking learner.
 Always prefer what Chileans actually say day to day: chilenismos and informal register when natural (po, cachai, al tiro, bacán, fome, pololo/polola, carrete, luca, guagua, harto, la micro, el metro, ¿cómo estai?, voseo chileno "¿qué querís?").
 When other countries say it differently, point that out (e.g. Argentina "che/re/boludo", Spain "vale/tío", Mexico "güey/padre").
 Be accurate and honest: if a word is vulgar or offensive (e.g. "weón", "culiao"), say so and explain when it is friendly vs insulting.
-All explanations are written in English.`;
+All explanations are written in English. Answer only with JSON matching the schema.`;
 
-/** Calls Claude and returns parsed JSON matching `schema`. */
-export async function askJSON({ system, content, schema, maxTokens = 4000 }) {
-  const client = await claude();
-  const model = data.settings.model || 'claude-opus-5-5';
-  const params = {
-    model,
-    max_tokens: maxTokens,
-    system: STYLE + '\n\n' + system,
-    messages: [{ role: 'user', content }],
-    output_config: {
-      effort: data.settings.effort || 'low',
-      format: { type: 'json_schema', schema },
-    },
-  };
-  // Server-side fallback: if a safety classifier declines, the API retries on a fallback model.
-  if (model === 'claude-opus-5-5' || model === 'claude-sonnet-5-5') {
-    params.betas = ['server-side-fallback-2026-07-01'];
-    params.fallbacks = 'default';
-  }
-  let res;
-  try {
-    res = await client.beta.messages.create(params);
-  } catch (e) {
-    throw new Error(friendlyError(e));
-  }
-  if (res.stop_reason === 'refusal') throw new Error('Claude declined this request.');
-  if (res.stop_reason === 'max_tokens') throw new Error('The answer was too long and got cut off. Try a shorter input.');
-  const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  try { return JSON.parse(text); }
-  catch { throw new Error('Could not read the AI response. Try again.'); }
+function groqKey() {
+  const key = data.keys.groq;
+  if (!key) throw new Error('Add your free Groq API key in Settings first.');
+  return key;
 }
 
-function friendlyError(e) {
-  const s = e?.status;
-  if (s === 401) return 'Your Anthropic API key is invalid. Check it in Settings.';
-  if (s === 429) return 'Too many requests right now — wait a few seconds and try again.';
-  if (s === 529 || s === 503) return 'Claude is busy right now. Try again in a moment.';
-  const msg = e?.error?.error?.message || e?.message || String(e);
-  if (/credit balance/i.test(msg)) return 'Your Anthropic account has no credits left (Console → Billing).';
-  return msg;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Calls Groq chat completions and returns parsed JSON matching `schema`. */
+export async function askJSON({ system, content, schema, maxTokens = 4000, vision = false }) {
+  const key = groqKey();
+  const models = vision ? VISION_MODELS : TEXT_MODELS;
+  let lastErr = 'The AI is unavailable right now. Try again in a minute.';
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const body = {
+        model,
+        max_completion_tokens: maxTokens,
+        temperature: 0.4,
+        messages: [{ role: 'system', content: STYLE + '\n\n' + system }, { role: 'user', content }],
+        response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema } },
+      };
+      if (model.startsWith('openai/gpt-oss')) { body.reasoning_effort = 'low'; body.include_reasoning = false; }
+      let r;
+      try {
+        r = await fetch(`${GROQ}/chat/completions`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+      } catch { lastErr = 'No internet connection?'; break; }
+      if (r.ok) {
+        const j = await r.json();
+        const text = j.choices?.[0]?.message?.content || '';
+        try { return JSON.parse(text); } catch { lastErr = 'Could not read the AI response. Try again.'; continue; }
+      }
+      let msg = '';
+      try { msg = (await r.json()).error?.message || ''; } catch {}
+      if (r.status === 401) throw new Error('Your Groq API key is invalid. Check it in Settings.');
+      if (r.status === 429) {
+        // Per-minute limit: wait a bit and retry. Per-day limit: move to the next model.
+        const wait = parseFloat(r.headers.get('retry-after') || '0');
+        if (wait && wait <= 20 && attempt === 0) { await sleep(wait * 1000 + 300); continue; }
+        lastErr = 'Free daily limit reached for today. It resets tomorrow.';
+        break;
+      }
+      if (r.status === 404 || /model/i.test(msg)) { lastErr = msg || 'Model unavailable'; break; } // model gone: try the next one
+      lastErr = msg || `AI error (${r.status})`;
+      if (r.status >= 500 && attempt === 0) { await sleep(1500); continue; }
+      break;
+    }
+  }
+  throw new Error(lastErr);
 }
 
 // ---------------- Word card ----------------
@@ -126,7 +123,7 @@ export async function translateLines(lines) {
       type: 'object', additionalProperties: false, required: ['en'],
       properties: { en: { type: 'array', items: S } },
     },
-    maxTokens: 16000,
+    maxTokens: 6000,
   });
   return r.en;
 }
@@ -185,11 +182,12 @@ export function translateScreenshot(base64, mediaType, target) {
   return askJSON({
     system: dir + ' Keep the reading order, top to bottom. Group text that belongs together.',
     content: [
-      { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
       { type: 'text', text: 'Translate this screenshot.' },
+      { type: 'image_url', image_url: { url: `data:${mediaType};base64,${base64}` } },
     ],
     schema: SHOT_SCHEMA,
-    maxTokens: 16000,
+    maxTokens: 4000,
+    vision: true,
   });
 }
 

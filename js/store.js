@@ -40,8 +40,8 @@ export const data = load(DATA_KEY, {
   stats: {},     // stats[deviceId][yyyy-mm-dd][metric] = number (seconds or counts)
   vocab: {},     // vocab[id] = { word, lemma, en, pos, register, sentence, card, createdAt, updatedAt, deleted? }
   chats: {},     // chats[id] = { scenario, title, messages:[...], updatedAt, deleted? }
-  settings: { updatedAt: 0, model: 'claude-opus-5-5', effort: 'low', syncKeys: true },
-  keys: { updatedAt: 0, anthropic: '', groq: '' },
+  settings: { updatedAt: 0, syncKeys: true },
+  keys: { updatedAt: 0, groq: '' },
 });
 
 let dirty = false;

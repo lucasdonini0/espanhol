@@ -185,8 +185,8 @@ function renderPlayer(root) {
       btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Translating…';
       try {
         const out = [];
-        for (let i = 0; i < segs.length; i += 60) {
-          const part = segs.slice(i, i + 60).map((s) => s.text);
+        for (let i = 0; i < segs.length; i += 30) {
+          const part = segs.slice(i, i + 30).map((s) => s.text);
           const en = await translateLines(part);
           for (let k = 0; k < part.length; k++) out.push(en[k] || '');
         }
