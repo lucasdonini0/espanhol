@@ -3,6 +3,7 @@ import { startAutoSync, sync, onSyncStatus } from './sync.js';
 import { $, $$, toast } from './ui.js';
 import { speak } from './tts.js';
 import { checkForUpdate } from './updater.js';
+import { icon, FLAG } from './icons.js';
 import * as watch from './views/watch.js';
 import * as translate from './views/translate.js';
 import * as chat from './views/chat.js';
@@ -19,6 +20,12 @@ const VIEWS = {
   settings: { mod: settings, feature: null },
 };
 
+// Static chrome: icons + flag
+$('#logo').innerHTML = FLAG;
+$('#gear').innerHTML = icon('settings');
+$$('.tabbar button').forEach((b) => b.insertAdjacentHTML('afterbegin', icon(b.dataset.ic)));
+const TABS = ['watch', 'translate', 'chat', 'words', 'progress'];
+
 let cleanup = null;
 function route() {
   let name = location.hash.slice(1) || 'watch';
@@ -27,9 +34,13 @@ function route() {
   const root = $('#view');
   root.onclick = null;
   root.innerHTML = '';
+  root.classList.remove('page'); void root.offsetWidth; root.classList.add('page');
   setActiveFeature(VIEWS[name].feature);
   cleanup = VIEWS[name].mod.mount(root) || null;
   $$('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.nav === name));
+  const i = TABS.indexOf(name);
+  $('#tabInd').style.setProperty('--i', i);
+  $('#tabInd').style.opacity = i < 0 ? '0' : '';
   window.scrollTo(0, 0);
 }
 
@@ -47,7 +58,7 @@ window.addEventListener('hashchange', route);
 
 onSyncStatus(({ state, msg }) => {
   $('#syncDot').className = 'dot ' + ({ ok: 'ok', busy: 'busy', err: 'err' }[state] || '');
-  $('#syncLabel').textContent = state === 'off' ? 'Offline' : state === 'busy' ? 'Syncing' : state === 'err' ? 'Sync error' : 'Synced';
+  $('#syncLabel').textContent = state === 'off' ? 'Not synced' : state === 'busy' ? 'Syncing' : state === 'err' ? 'Sync error' : 'Synced';
   $('#syncBtn').title = msg;
 });
 $('#syncBtn').onclick = () => {

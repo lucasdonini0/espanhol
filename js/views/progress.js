@@ -1,5 +1,6 @@
 import { statsByDay, dayKey, FEATURES, COUNTERS, onChange } from '../store.js';
 import { esc, fmtDur } from '../ui.js';
+import { icon } from '../icons.js';
 
 let range = 7;
 
@@ -30,21 +31,21 @@ export function mount(root) {
     const featMax = Math.max(1, ...featTotals.map(([, v]) => v));
 
     root.innerHTML = `
-      <h1>Progress</h1>
-      <div class="kpis">
-        <div class="kpi"><div class="v">${fmtDur(totalTime(by[today]))}</div><div class="l">Today</div></div>
-        <div class="kpi"><div class="v">${fmtDur(sumDays(week))}</div><div class="l">Last 7 days</div></div>
-        <div class="kpi"><div class="v">${fmtDur(sumDays(allDays))}</div><div class="l">All time</div></div>
-        <div class="kpi"><div class="v">${streak} 🔥</div><div class="l">Day streak</div></div>
-        <div class="kpi"><div class="v">${fmtDur(sumDays(allDays, 't_video'))}</div><div class="l">Watching videos</div></div>
+      <div class="hero"><h1>Your <span class="g">progress</span></h1><p>Time you spent learning, on every device.</p></div>
+      <div class="kpis stagger">
+        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#4f7cff,#9b6bff)">${icon('clock')}</div><div class="v">${fmtDur(totalTime(by[today]))}</div><div class="l">Today</div></div>
+        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#06b6d4,#3b82f6)">${icon('calendar')}</div><div class="v">${fmtDur(sumDays(week))}</div><div class="l">Last 7 days</div></div>
+        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#10b981,#06b6d4)">${icon('chart')}</div><div class="v">${fmtDur(sumDays(allDays))}</div><div class="l">All time</div></div>
+        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#f97316,#ef4444)">${icon('flame')}</div><div class="v">${streak}</div><div class="l">Day streak</div></div>
+        <div class="kpi"><div class="ki" style="--c:linear-gradient(135deg,#ef4444,#ec4899)">${icon('film')}</div><div class="v">${fmtDur(sumDays(allDays, 't_video'))}</div><div class="l">Watching videos</div></div>
       </div>
 
-      <div class="card" style="margin-top:12px">
-        <h2>Last 14 days</h2>
+      <div class="card" style="margin-top:14px">
+        <h2>${icon('chart')} Last 14 days</h2>
         <div class="bars">${chartDays.map((d) => {
           const m = by[d] || {};
           const tot = totalTime(m);
-          return `<div class="bar" title="${d}: ${fmtDur(tot)}">
+          return `<div class="bar${d === today ? ' today' : ''}" title="${d}: ${fmtDur(tot)}">
             <div class="stackbar" style="height:${(tot / max) * 100}%">${Object.entries(FEATURES).map(([f, x]) =>
               m['t_' + f] ? `<div style="height:${(m['t_' + f] / tot) * 100}%;background:${x.color}"></div>` : '').join('')}</div>
             <div class="d">${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'narrow' })}<br>${+d.slice(8)}</div>
@@ -54,7 +55,7 @@ export function mount(root) {
       </div>
 
       <div class="card">
-        <div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">Time per feature</h2>
+        <div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">${icon('clock')} Time per feature</h2>
           <div class="seg" id="rg">${[[7, '7 days'], [30, '30 days'], [0, 'All']].map(([v, l]) =>
             `<button data-r="${v}" class="${range === v ? 'active' : ''}">${l}</button>`).join('')}</div></div>
         ${featTotals.map(([f, v]) => `
@@ -64,7 +65,7 @@ export function mount(root) {
       </div>
 
       <div class="card">
-        <h2>Activity</h2>
+        <h2>${icon('sparkles')} Activity</h2>
         <div class="kpis">${Object.entries(COUNTERS).map(([k, l]) => `
           <div class="kpi"><div class="v">${sumDays(rangeDays, 'c_' + k)}</div><div class="l">${esc(l)}</div></div>`).join('')}
         </div>
@@ -72,7 +73,9 @@ export function mount(root) {
       </div>`;
     root.querySelector('#rg').onclick = (e) => { const b = e.target.closest('button'); if (b) { range = +b.dataset.r; draw(); } };
   };
+  root.classList.add('first');
   draw();
+  setTimeout(() => root.classList.remove('first'), 1500);
   let pending = false;
   const off = onChange(() => { if (!pending) { pending = true; setTimeout(() => { pending = false; draw(); }, 15000); } });
   return off;

@@ -3,6 +3,7 @@ import { audioChunks } from '../audio.js';
 import { idb, count, isSaved, setVideoPlaying } from '../store.js';
 import { $, esc, wordSpans, fmtClock, errorBox, toast } from '../ui.js';
 import { showWordCard } from '../wordcard.js';
+import { icon } from '../icons.js';
 
 let current = null; // { id, file, url, t }
 const prefs = { en: false, caps: true, autoPause: false };
@@ -17,18 +18,21 @@ export function mount(root) {
 
 async function renderPicker(root, err = '') {
   root.innerHTML = `
-    <h1>Watch with captions</h1>
-    ${err ? errorBox(err) + '<div style="height:12px"></div>' : ''}
+    <div class="stagger">
+    <div class="hero"><h1>Watch with <span class="g">captions</span></h1><p>Any Spanish video gets subtitles. Tap a word to learn it and hear it.</p></div>
+    ${err ? errorBox(err) + '<div style="height:14px"></div>' : ''}
     <label class="dropzone" id="drop">
-      <div class="big">🎬</div>
-      <div><b>Choose a Spanish video</b></div>
-      <div class="muted small">MP4, WebM, MOV… It gets captioned automatically. Tap any word to learn it.</div>
+      <div class="bubble">${icon('film')}</div>
+      <div class="t">Choose a Spanish video</div>
+      <div class="muted small">MP4, WebM, MOV… or drag it here</div>
       <input type="file" accept="video/*,audio/*" id="file" hidden>
     </label>
+    <div id="ytSlot"></div>
     <div class="card" style="margin-top:16px">
-      <h2>Captioned before</h2>
-      <div class="muted small" style="margin-bottom:6px">Captions are saved on this device. Pick the same file again and they load instantly.</div>
+      <h2>${icon('clock')} Captioned before</h2>
+      <div class="muted small" style="margin-bottom:6px">Saved on this device. Pick the same file again and the captions load instantly.</div>
       <div id="lib"><span class="spinner"></span></div>
+    </div>
     </div>`;
   const input = $('#file', root), drop = $('#drop', root);
   input.onchange = () => input.files[0] && openFile(root, input.files[0]);
@@ -39,9 +43,10 @@ async function renderPicker(root, err = '') {
   const items = (await idb.all('transcripts').catch(() => [])).sort((a, b) => b.value.createdAt - a.value.createdAt);
   $('#lib', root).innerHTML = items.length ? items.map(({ key, value }) => `
     <div class="lib-item">
-      <div class="grow"><div>${esc(value.name)}</div><div class="muted small">${value.segments.length} lines · ${fmtClock(value.segments.at(-1)?.end)} · ${new Date(value.createdAt).toLocaleDateString()}</div></div>
-      <button class="btn sm ghost danger" data-del="${esc(key)}">Delete</button>
-    </div>`).join('') : '<div class="muted small">Nothing yet.</div>';
+      <div class="lib-ic">${icon(value.youtube ? 'youtube' : 'film')}</div>
+      <div class="grow"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(value.name)}</div><div class="muted small">${value.segments.length} lines · ${fmtClock(value.segments.at(-1)?.end)} · ${new Date(value.createdAt).toLocaleDateString()}</div></div>
+      <button class="btn icon ghost danger" data-del="${esc(key)}" title="Delete">${icon('trash')}</button>
+    </div>`).join('') : '<div class="muted small" style="padding:6px 0">Nothing yet.</div>';
   root.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
     await idb.del('transcripts', b.dataset.del); renderPicker(root);
   });
@@ -52,9 +57,9 @@ async function openFile(root, file) {
   let tr = await idb.get('transcripts', id).catch(() => null);
   if (!tr) {
     root.innerHTML = `
-      <h1>Captioning…</h1>
+      <div class="hero"><h1>Captioning<span class="g">…</span></h1></div>
       <div class="card stack">
-        <div><b>${esc(file.name)}</b></div>
+        <div class="row"><div class="lib-ic">${icon('film')}</div><b class="grow">${esc(file.name)}</b><span class="spinner"></span></div>
         <div id="st" class="muted">Preparing…</div>
         <div class="progress"><div id="bar"></div></div>
         <div class="muted small">Keep this screen open. A 10-minute video usually takes under a minute.</div>
@@ -87,25 +92,25 @@ function renderPlayer(root) {
   const { tr } = current;
   root.innerHTML = `
     <div class="row" style="margin-bottom:10px">
-      <button class="btn sm" id="back">← Videos</button>
-      <div class="grow muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tr.name)}</div>
+      <button class="btn sm" id="back">${icon('back')} Videos</button>
+      <div class="grow muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(tr.name)}</div>
     </div>
     <div class="player-wrap" id="pw">
       <video id="vid" src="${current.url}" controls playsinline controlslist="nofullscreen"></video>
       <div class="cap" id="cap"></div>
     </div>
     <div class="player-tools">
-      <button class="btn sm" id="prev" title="Previous line">⏮ Line</button>
-      <button class="btn sm" id="again" title="Replay line">↻ Replay</button>
-      <button class="btn sm" id="next" title="Next line">Line ⏭</button>
+      <button class="btn sm" id="prev" title="Previous line (Shift+←)">${icon('prev')}</button>
+      <button class="btn sm" id="again" title="Replay line (R)">${icon('replay')} Replay</button>
+      <button class="btn sm" id="next" title="Next line (Shift+→)">${icon('next')}</button>
       <div class="seg" id="speed"><button data-r="0.75">0.75×</button><button data-r="1">1×</button></div>
-      <button class="btn sm" id="tgEn">${prefs.en ? '✓ ' : ''}English line</button>
-      <button class="btn sm" id="tgCaps">${prefs.caps ? '✓ ' : ''}Captions</button>
-      <button class="btn sm" id="tgPause">${prefs.autoPause ? '✓ ' : ''}Pause after each line</button>
-      <button class="btn sm" id="fs">⛶ Fullscreen</button>
+      <button class="btn sm ${prefs.en ? 'on' : ''}" id="tgEn">${icon('translate')} <span>English</span></button>
+      <button class="btn sm ${prefs.caps ? 'on' : ''}" id="tgCaps">${icon('captions')} Captions</button>
+      <button class="btn sm ${prefs.autoPause ? 'on' : ''}" id="tgPause">${icon('pause')} Pause each line</button>
+      <button class="btn sm" id="fs" title="Fullscreen">${icon('expand')}</button>
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="row"><h2 class="grow" style="margin:0">Transcript</h2><span class="muted small">Tap a word to learn it · tap a time to jump</span></div>
+      <div class="row"><h2 class="grow" style="margin:0">${icon('book')} Transcript</h2><span class="muted small">Tap a word to learn it · tap a time to jump</span></div>
       <div class="transcript" id="tl"></div>
     </div>`;
 
@@ -117,7 +122,7 @@ function renderPlayer(root) {
     tl.innerHTML = segs.map((s, i) => `
       <div class="seg-line" data-i="${i}">
         <div class="t" data-seek="${i}">${fmtClock(s.start)}</div>
-        <div class="grow"><div>${wordSpans(s.text, isSaved)} <button class="btn sm ghost" data-say="${esc(s.text)}" title="Read aloud">🔊</button></div>${prefs.en && tr.en?.[i] ? `<div class="en">${esc(tr.en[i])}</div>` : ''}</div>
+        <div class="grow"><div>${wordSpans(s.text, isSaved)} <button class="btn icon ghost say" data-say="${esc(s.text)}" title="Read aloud">${icon('volume')}</button></div>${prefs.en && tr.en?.[i] ? `<div class="en">${esc(tr.en[i])}</div>` : ''}</div>
       </div>`).join('');
   };
   const drawCap = () => {
@@ -176,13 +181,13 @@ function renderPlayer(root) {
   const drawSpeed = () => speed.querySelectorAll('button').forEach((b) => b.classList.toggle('active', +b.dataset.r === v.playbackRate));
   speed.onclick = (e) => { const b = e.target.closest('button'); if (b) { v.playbackRate = +b.dataset.r; drawSpeed(); } };
   drawSpeed();
-  $('#tgCaps', root).onclick = (e) => { prefs.caps = !prefs.caps; e.target.textContent = (prefs.caps ? '✓ ' : '') + 'Captions'; drawCap(); };
-  $('#tgPause', root).onclick = (e) => { prefs.autoPause = !prefs.autoPause; e.target.textContent = (prefs.autoPause ? '✓ ' : '') + 'Pause after each line'; };
+  $('#tgCaps', root).onclick = (e) => { prefs.caps = !prefs.caps; e.currentTarget.classList.toggle('on', prefs.caps); drawCap(); };
+  $('#tgPause', root).onclick = (e) => { prefs.autoPause = !prefs.autoPause; e.currentTarget.classList.toggle('on', prefs.autoPause); };
   $('#fs', root).onclick = () => { const pw = $('#pw', root); document.fullscreenElement ? document.exitFullscreen() : pw.requestFullscreen?.(); };
   $('#tgEn', root).onclick = async (e) => {
-    const btn = e.target;
+    const btn = e.currentTarget, label = btn.querySelector('span');
     if (!prefs.en && !tr.en) {
-      btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Translating…';
+      btn.disabled = true; label.textContent = 'Translating…';
       try {
         const out = [];
         for (let i = 0; i < segs.length; i += 30) {
@@ -192,11 +197,11 @@ function renderPlayer(root) {
         }
         tr.en = out;
         await idb.set('transcripts', current.id, tr);
-      } catch (err) { toast(err.message, 5000); btn.disabled = false; btn.textContent = 'English line'; return; }
-      btn.disabled = false;
+      } catch (err) { toast(err.message, 5000); btn.disabled = false; label.textContent = 'English'; return; }
+      btn.disabled = false; label.textContent = 'English';
     }
     prefs.en = !prefs.en;
-    btn.textContent = (prefs.en ? '✓ ' : '') + 'English line';
+    btn.classList.toggle('on', prefs.en);
     drawCap(); drawTranscript();
   };
 

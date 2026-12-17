@@ -4,36 +4,42 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Chileno</title>
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#060915">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Learn Chilean Spanish: video captions, translator, chat practice and progress tracking.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <div class="aurora" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
   <header class="topbar">
-    <div class="brand"><span class="flag">🇨🇱</span> Chileno</div>
+    <div class="brand"><span class="logo" id="logo"></span><span class="name">Chileno</span></div>
     <div class="topbar-right">
-      <button id="syncBtn" class="icon-btn" title="Sync now"><span id="syncDot" class="dot"></span><span id="syncLabel">Sync</span></button>
-      <button class="icon-btn" data-nav="settings" title="Settings">⚙︎</button>
+      <button id="syncBtn" class="chip" title="Sync now"><span id="syncDot" class="dot"></span><span id="syncLabel">Sync</span></button>
+      <button class="chip icon-only" data-nav="settings" title="Settings" id="gear"></button>
     </div>
   </header>
 
   <main id="view"></main>
 
-  <nav class="tabbar">
-    <button data-nav="watch"><span class="ti">▶</span><span>Watch</span></button>
-    <button data-nav="translate"><span class="ti">⇄</span><span>Translate</span></button>
-    <button data-nav="chat"><span class="ti">💬</span><span>Chat</span></button>
-    <button data-nav="words"><span class="ti">★</span><span>Words</span></button>
-    <button data-nav="progress"><span class="ti">📈</span><span>Progress</span></button>
+  <nav class="tabbar" id="tabbar">
+    <div class="tab-ind" id="tabInd"></div>
+    <button data-nav="watch" data-ic="play"><span>Watch</span></button>
+    <button data-nav="translate" data-ic="translate"><span>Translate</span></button>
+    <button data-nav="chat" data-ic="chat"><span>Chat</span></button>
+    <button data-nav="words" data-ic="star"><span>Words</span></button>
+    <button data-nav="progress" data-ic="chart"><span>Progress</span></button>
   </nav>
 
   <div id="sheet" class="sheet hidden" aria-hidden="true">
     <div class="sheet-backdrop" data-close></div>
-    <div class="sheet-panel"><div class="sheet-grip"></div><div id="sheetBody"></div></div>
+    <div class="sheet-panel"><div class="sheet-grip"></div><div id="sheetBody" class="sel"></div></div>
   </div>
   <div id="toast" class="toast hidden"></div>
 

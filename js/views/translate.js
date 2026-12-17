@@ -3,6 +3,7 @@ import { prepImage } from '../audio.js';
 import { count, isSaved, setActiveFeature } from '../store.js';
 import { $, esc, errorBox, wordSpans, toast } from '../ui.js';
 import { showWordCard } from '../wordcard.js';
+import { icon, FLAG } from '../icons.js';
 
 const state = { mode: 'text', target: 'auto', shotTarget: 'en', text: '', result: null, shot: null, shotResult: null };
 
@@ -19,10 +20,10 @@ export function mount(root) {
 function draw(root) {
   setActiveFeature(state.mode === 'text' ? 'translate' : 'screenshot');
   root.innerHTML = `
-    <h1>Translator</h1>
-    <div class="seg" id="mode" style="margin-bottom:14px">
-      <button data-m="text" class="${state.mode === 'text' ? 'active' : ''}">✍️ Text</button>
-      <button data-m="shot" class="${state.mode === 'shot' ? 'active' : ''}">📱 Screenshot</button>
+    <div class="hero"><h1><span class="g">Translate</span> like a local</h1><p>Words, sentences or whole screenshots — in casual Chilean Spanish.</p></div>
+    <div class="seg" id="mode" style="margin-bottom:16px">
+      <button data-m="text" class="${state.mode === 'text' ? 'active' : ''}">${icon('pen')} Text</button>
+      <button data-m="shot" class="${state.mode === 'shot' ? 'active' : ''}">${icon('image')} Screenshot</button>
     </div>
     <div id="pane"></div>`;
   $('#mode', root).onclick = (e) => { const b = e.target.closest('button'); if (b) { state.mode = b.dataset.m; draw(root); } };
@@ -34,11 +35,11 @@ function drawText(pane) {
     <div class="card stack">
       <div class="row">
         <div class="seg" id="tg">
-          <button data-t="auto">Auto</button><button data-t="en">→ English</button><button data-t="es">→ Chilean 🇨🇱</button>
+          <button data-t="auto">${icon('sparkles')} Auto</button><button data-t="en">→ English</button><button data-t="es">→ Chilean <span class="flag-mini">${FLAG}</span></button>
         </div>
       </div>
       <textarea id="txt" placeholder="Type or paste a word or sentence in Spanish or English…">${esc(state.text)}</textarea>
-      <div class="row"><button class="btn primary" id="go">Translate</button><span class="muted small">Ctrl+Enter</span></div>
+      <div class="row"><button class="btn primary" id="go">${icon('translate')} Translate</button><span class="muted small">Ctrl+Enter</span></div>
     </div>
     <div id="out"></div>`;
   const tg = $('#tg', pane);
@@ -51,7 +52,7 @@ function drawText(pane) {
   const go = async () => {
     const text = txt.value.trim();
     if (!text) return;
-    out.innerHTML = '<div class="card" style="margin-top:12px"><span class="spinner"></span> Translating…</div>';
+    out.innerHTML = '<div class="card" style="margin-top:14px"><div class="skeleton" style="width:70%;height:22px"></div><div class="skeleton" style="width:45%"></div><div class="skeleton" style="width:55%"></div></div>';
     try {
       state.result = await translateText(text, state.target);
       count('translations');
@@ -67,10 +68,10 @@ function drawResult(out) {
   const isEs = r.source_language !== 'es'; // translation is Spanish → make its words tappable
   const fmt = (t) => (isEs ? wordSpans(t, isSaved) : esc(t));
   out.innerHTML = `
-    <div class="card tr-out" style="margin-top:12px">
-      <div class="row"><div class="big grow">${fmt(r.translation)}</div><button class="btn sm" data-say="${esc(isEs ? r.translation : state.text)}">🔊</button><button class="btn sm" id="copy">Copy</button></div>
+    <div class="card tr-out sel stagger" style="margin-top:14px">
+      <div class="row"><div class="big grow">${fmt(r.translation)}</div><button class="btn icon say" title="Listen" data-say="${esc(isEs ? r.translation : state.text)}">${icon('volume')}</button><button class="btn icon" id="copy" title="Copy">${icon('copy')}</button></div>
       ${r.alternatives?.length ? `<div style="margin-top:14px"><h3>Other ways to say it</h3>${r.alternatives.map((a) => `
-        <div class="alt"><div class="row"><span class="grow">${fmt(a.text)}</span>${isEs ? `<button class="btn sm ghost" data-say="${esc(a.text)}">🔊</button>` : ''}<span class="pill ${esc(a.register)}">${esc(a.register)}</span></div>
+        <div class="alt"><div class="row"><span class="grow">${fmt(a.text)}</span>${isEs ? `<button class="btn icon ghost say" data-say="${esc(a.text)}">${icon('volume')}</button>` : ''}<span class="pill ${esc(a.register)}">${esc(a.register)}</span></div>
         ${a.note ? `<div class="muted small">${esc(a.note)}</div>` : ''}</div>`).join('')}</div>` : ''}
       ${r.notes ? `<div class="wc-sec"><h3>Notes</h3><div class="wc-note">${esc(r.notes)}</div></div>` : ''}
       ${isEs ? '<div class="muted small" style="margin-top:10px">Tap a Spanish word for details.</div>' : ''}
@@ -83,11 +84,11 @@ function drawShot(pane) {
   pane.innerHTML = `
     <div class="card stack">
       <div class="row">
-        <div class="seg" id="tg"><button data-t="en">→ English</button><button data-t="es">→ Chilean 🇨🇱</button></div>
+        <div class="seg" id="tg"><button data-t="en">→ English</button><button data-t="es">→ Chilean <span class="flag-mini">${FLAG}</span></button></div>
       </div>
       <label class="dropzone" id="drop">
-        <div class="big">📸</div>
-        <div><b>Choose a screenshot</b></div>
+        <div class="bubble">${icon('image')}</div>
+        <div class="t">Choose a screenshot</div>
         <div class="muted small">Or paste one (Ctrl+V). Great for apps and menus in Spanish.</div>
         <input type="file" accept="image/*" id="img" hidden>
       </label>
@@ -117,7 +118,7 @@ async function handleImage(root, file) {
 
 async function runShot(pane) {
   const out = $('#out', pane);
-  out.innerHTML = `<div class="card" style="margin-top:12px"><img class="shot-preview" src="${state.shot.url}"><div style="margin-top:10px"><span class="spinner"></span> Reading and translating…</div></div>`;
+  out.innerHTML = `<div class="card" style="margin-top:12px"><img class="shot-preview" src="${state.shot.url}"><div class="row" style="margin-top:12px;justify-content:center"><span class="spinner"></span> Reading and translating…</div></div>`;
   try {
     state.shotResult = await translateScreenshot(state.shot.base64, state.shot.mediaType, state.shotTarget);
     count('screenshots');
@@ -129,12 +130,12 @@ function drawShotResult(out) {
   const r = state.shotResult;
   const origEs = state.shotTarget === 'en';
   out.innerHTML = `
-    <div class="card" style="margin-top:12px">
+    <div class="card sel" style="margin-top:14px">
       <img class="shot-preview" src="${state.shot.url}">
       <div class="wc-note" style="margin-top:12px">${esc(r.summary)}</div>
       <div style="margin-top:10px">${r.lines.map((l) => `
         <div class="shot-line">
-          <div class="o">${origEs ? wordSpans(l.original, isSaved) : esc(l.original)} <button class="btn sm ghost" data-say="${esc(origEs ? l.original : l.translation)}">🔊</button></div>
+          <div class="o">${origEs ? wordSpans(l.original, isSaved) : esc(l.original)} <button class="btn icon ghost say" data-say="${esc(origEs ? l.original : l.translation)}">${icon('volume')}</button></div>
           <div><b>${origEs ? esc(l.translation) : wordSpans(l.translation, isSaved)}</b></div>
           ${l.note ? `<div class="muted small">${esc(l.note)}</div>` : ''}
         </div>`).join('')}</div>
