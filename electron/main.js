@@ -1,7 +1,7 @@
 // Windows desktop app: serves the web app from a private app:// origin and updates itself
 // from GitHub Releases. The installer replaces the old version in place, and leftover
 // downloaded installers are deleted, so old versions don't pile up.
-const { app, BrowserWindow, protocol, net, shell, dialog, ipcMain, session } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, dialog, ipcMain, session, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -73,6 +73,35 @@ function setupUpdates() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
+// API keys are also kept in a file (encrypted with Windows' DPAPI when available),
+// so they are never lost, even if the page storage is.
+const keysFile = () => path.join(app.getPath('userData'), 'keys.json');
+function readKeys() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(keysFile(), 'utf8'));
+    if (raw.enc && safeStorage.isEncryptionAvailable()) return JSON.parse(safeStorage.decryptString(Buffer.from(raw.enc, 'base64')));
+    return { groq: raw.groq || '', githubToken: raw.githubToken || '' };
+  } catch { return { groq: '', githubToken: '' }; }
+}
+function writeKeys(keys) {
+  const clean = { groq: String(keys.groq || ''), githubToken: String(keys.githubToken || '') };
+  const body = safeStorage.isEncryptionAvailable()
+    ? { enc: safeStorage.encryptString(JSON.stringify(clean)).toString('base64') }
+    : clean;
+  fs.writeFileSync(keysFile(), JSON.stringify(body));
+}
+ipcMain.on('chileno:keys:get', (e) => { e.returnValue = readKeys(); });
+ipcMain.on('chileno:keys:set', (_e, keys) => {
+  const cur = readKeys();
+  const next = { groq: keys?.groq || cur.groq, githubToken: keys?.githubToken || cur.githubToken };
+  let plain = true;
+  try { plain = !fs.readFileSync(keysFile(), 'utf8').includes('"enc"'); } catch {}
+  if (!next.groq && !next.githubToken) return;
+  if (next.groq !== cur.groq || next.githubToken !== cur.githubToken || plain) {
+    try { writeKeys(next); } catch {}
+  }
+});
+
 // Only YouTube requests are allowed through the native bridge.
 const ALLOWED_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com']);
 ipcMain.handle('chileno:http', async (_e, { url, method = 'GET', headers = {}, body } = {}) => {
@@ -98,6 +127,8 @@ app.whenReady().then(() => {
   });
   createWindow();
   setupUpdates();
+  // Write page storage to disk often, so nothing is lost if the app is closed abruptly (e.g. by an update)
+  setInterval(() => session.defaultSession.flushStorageData(), 15 * 1000);
 });
 
 app.on('window-all-closed', () => app.quit());
