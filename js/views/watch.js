@@ -4,8 +4,10 @@ import { idb, count, isSaved, setVideoPlaying } from '../store.js';
 import { $, esc, wordSpans, fmtClock, errorBox, toast } from '../ui.js';
 import { showWordCard } from '../wordcard.js';
 import { icon } from '../icons.js';
+import { parseYouTubeId, canReadYouTube, youTubeTranscript, youTubePlayer } from '../youtube.js';
 
-let current = null; // { id, file, url, t }
+let current = null; // { id, file?, url?, yt?, tr, resumeAt }
+let active = null;  // the playing video: <video> or the YouTube player wrapper
 const prefs = { en: false, caps: true, autoPause: false };
 
 const fileId = (f) => `${f.name}|${f.size}|${f.lastModified}`;
@@ -13,7 +15,12 @@ const fileId = (f) => `${f.name}|${f.size}|${f.lastModified}`;
 export function mount(root) {
   if (current) { renderPlayer(root); }
   else renderPicker(root);
-  return () => { setVideoPlaying(false); const v = $('video', root); if (v && current) current.resumeAt = v.currentTime; };
+  return () => {
+    setVideoPlaying(false);
+    if (active && current) current.resumeAt = active.currentTime;
+    active?.destroy?.();
+    active = null;
+  };
 }
 
 async function renderPicker(root, err = '') {
@@ -27,7 +34,15 @@ async function renderPicker(root, err = '') {
       <div class="muted small">MP4, WebM, MOV… or drag it here</div>
       <input type="file" accept="video/*,audio/*" id="file" hidden>
     </label>
-    <div id="ytSlot"></div>
+    <div>
+      <div class="or">OR</div>
+      <div class="url-row">
+        <div class="in">${icon('youtube', 'yt')}<input type="url" id="ytUrl" placeholder="Paste a YouTube link…" ${canReadYouTube() ? '' : 'disabled'}></div>
+        <button class="btn primary" id="ytGo" ${canReadYouTube() ? '' : 'disabled'}>${icon('play')} Open</button>
+      </div>
+      ${canReadYouTube() ? '<div class="muted small" style="margin:8px 4px 0">Uses the video\'s Spanish captions from YouTube (automatic ones too).</div>'
+        : '<div class="muted small" style="margin:8px 4px 0">YouTube links work in the PC and Android apps (Settings → Apps).</div>'}
+    </div>
     <div class="card" style="margin-top:16px">
       <h2>${icon('clock')} Captioned before</h2>
       <div class="muted small" style="margin-bottom:6px">Saved on this device. Pick the same file again and the captions load instantly.</div>
@@ -39,17 +54,28 @@ async function renderPicker(root, err = '') {
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && openFile(root, e.dataTransfer.files[0]); };
+  const ytUrl = $('#ytUrl', root);
+  const goYt = () => {
+    const id = parseYouTubeId(ytUrl.value);
+    if (!id) { toast('That doesn’t look like a YouTube link'); return; }
+    openYouTube(root, id);
+  };
+  $('#ytGo', root).onclick = goYt;
+  ytUrl.onkeydown = (e) => { if (e.key === 'Enter') goYt(); };
 
   const items = (await idb.all('transcripts').catch(() => [])).sort((a, b) => b.value.createdAt - a.value.createdAt);
   $('#lib', root).innerHTML = items.length ? items.map(({ key, value }) => `
-    <div class="lib-item">
-      <div class="lib-ic">${icon(value.youtube ? 'youtube' : 'film')}</div>
+    <div class="lib-item" ${value.youtube ? `data-yt="${esc(value.youtube)}" style="cursor:pointer"` : `data-file="1" style="cursor:pointer"`}>
+      <div class="lib-ic ${value.youtube ? 'red' : ''}">${icon(value.youtube ? 'youtube' : 'film')}</div>
       <div class="grow"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(value.name)}</div><div class="muted small">${value.segments.length} lines · ${fmtClock(value.segments.at(-1)?.end)} · ${new Date(value.createdAt).toLocaleDateString()}</div></div>
       <button class="btn icon ghost danger" data-del="${esc(key)}" title="Delete">${icon('trash')}</button>
     </div>`).join('') : '<div class="muted small" style="padding:6px 0">Nothing yet.</div>';
-  root.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+  root.querySelectorAll('[data-del]').forEach((b) => b.onclick = async (e) => {
+    e.stopPropagation();
     await idb.del('transcripts', b.dataset.del); renderPicker(root);
   });
+  root.querySelectorAll('[data-yt]').forEach((el) => el.onclick = () => openYouTube(root, el.dataset.yt));
+  root.querySelectorAll('[data-file]').forEach((el) => el.onclick = () => input.click());
 }
 
 async function openFile(root, file) {
@@ -88,7 +114,30 @@ async function openFile(root, file) {
   renderPlayer(root);
 }
 
-function renderPlayer(root) {
+async function openYouTube(root, ytId) {
+  const id = 'yt|' + ytId;
+  let tr = await idb.get('transcripts', id).catch(() => null);
+  if (!tr) {
+    root.innerHTML = `
+      <div class="hero"><h1>Loading<span class="g">…</span></h1></div>
+      <div class="card stack">
+        <div class="row"><div class="lib-ic red">${icon('youtube')}</div><b class="grow">Getting the Spanish captions from YouTube</b><span class="spinner"></span></div>
+      </div>`;
+    try {
+      const r = await youTubeTranscript(ytId);
+      tr = { name: r.title, youtube: ytId, auto: r.auto, segments: r.segments, en: null, createdAt: Date.now() };
+      await idb.set('transcripts', id, tr);
+      count('videos');
+    } catch (e) {
+      return renderPicker(root, e.message);
+    }
+  }
+  if (current?.url) URL.revokeObjectURL(current.url);
+  current = { id, yt: ytId, tr, resumeAt: 0 };
+  renderPlayer(root);
+}
+
+async function renderPlayer(root) {
   const { tr } = current;
   root.innerHTML = `
     <div class="row" style="margin-bottom:10px">
@@ -96,7 +145,9 @@ function renderPlayer(root) {
       <div class="grow muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(tr.name)}</div>
     </div>
     <div class="player-wrap" id="pw">
-      <video id="vid" src="${current.url}" controls playsinline controlslist="nofullscreen"></video>
+      ${current.yt
+        ? `<iframe class="yt" id="ytf" src="https://www.youtube.com/embed/${esc(current.yt)}?enablejsapi=1&playsinline=1&rel=0&cc_load_policy=0&iv_load_policy=3&fs=0" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture"></iframe>`
+        : `<video id="vid" src="${current.url}" controls playsinline controlslist="nofullscreen"></video>`}
       <div class="cap" id="cap"></div>
     </div>
     <div class="player-tools">
@@ -114,7 +165,12 @@ function renderPlayer(root) {
       <div class="transcript" id="tl"></div>
     </div>`;
 
-  const v = $('#vid', root), cap = $('#cap', root), tl = $('#tl', root);
+  const cap = $('#cap', root), tl = $('#tl', root);
+  const mine = current;
+  const v = current.yt ? await youTubePlayer($('#ytf', root)) : $('#vid', root);
+  if (current !== mine || !root.contains(cap)) { v.destroy?.(); return; } // user left while loading
+  active = v;
+  if (current.yt && current.resumeAt) v.currentTime = current.resumeAt;
   const segs = tr.segments;
   let idx = -1, pausedForLine = -1;
 
@@ -173,7 +229,11 @@ function renderPlayer(root) {
   };
   cap.onclick = onWord; tl.onclick = onWord;
 
-  $('#back', root).onclick = () => { v.pause(); current.resumeAt = 0; URL.revokeObjectURL(current.url); current = null; renderPicker(root); };
+  $('#back', root).onclick = () => {
+    v.pause(); v.destroy?.(); active = null;
+    if (current.url) URL.revokeObjectURL(current.url);
+    current = null; renderPicker(root);
+  };
   $('#prev', root).onclick = () => seekLine(lineAt(v.currentTime) - 1);
   $('#next', root).onclick = () => seekLine(lineAt(v.currentTime) + 1);
   $('#again', root).onclick = () => seekLine(lineAt(v.currentTime));
@@ -211,7 +271,7 @@ function renderPlayer(root) {
 
 // Keyboard shortcuts on desktop
 document.addEventListener('keydown', (e) => {
-  const v = document.getElementById('vid');
+  const v = active;
   if (!v || /input|textarea/i.test(document.activeElement?.tagName) || !document.getElementById('sheet').classList.contains('hidden')) return;
   if (e.code === 'Space') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
   if (e.key === 'ArrowLeft' && e.shiftKey) { e.preventDefault(); document.getElementById('prev')?.click(); }

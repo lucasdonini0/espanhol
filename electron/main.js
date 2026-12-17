@@ -1,7 +1,7 @@
 // Windows desktop app: serves the web app from a private app:// origin and updates itself
 // from GitHub Releases. The installer replaces the old version in place, and leftover
 // downloaded installers are deleted, so old versions don't pile up.
-const { app, BrowserWindow, protocol, net, shell, dialog } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, dialog, ipcMain, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -23,7 +23,7 @@ function createWindow() {
     backgroundColor: '#ffffff',
     autoHideMenuBar: true,
     icon: path.join(ROOT, 'icons', 'icon-512.png'),
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
   win.loadURL('app://chileno/index.html');
   // Links (GitHub, Groq…) open in the normal browser
@@ -73,7 +73,23 @@ function setupUpdates() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
+// Only YouTube requests are allowed through the native bridge.
+const ALLOWED_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com']);
+ipcMain.handle('chileno:http', async (_e, { url, method = 'GET', headers = {}, body } = {}) => {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !ALLOWED_HOSTS.has(u.hostname)) throw new Error('Host not allowed');
+  const r = await net.fetch(url, { method, headers, body });
+  return { status: r.status, text: await r.text() };
+});
+
 app.whenReady().then(() => {
+  // The embedded YouTube player refuses to play without a referrer (pages on app:// send none).
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+    (d, cb) => {
+      if (!d.requestHeaders.Referer) d.requestHeaders.Referer = 'https://lucasdonini0.github.io/';
+      cb({ requestHeaders: d.requestHeaders });
+    });
   protocol.handle('app', (req) => {
     const { pathname } = new URL(req.url);
     const file = path.normalize(path.join(ROOT, decodeURIComponent(pathname)));
