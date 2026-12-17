@@ -104,6 +104,14 @@ ipcMain.on('chileno:keys:set', (_e, keys) => {
 
 // Only YouTube requests are allowed through the native bridge.
 const ALLOWED_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com']);
+// Binary downloads, only from YouTube's media servers (audio for captioning videos without captions)
+ipcMain.handle('chileno:bytes', async (_e, { url, headers = {} } = {}) => {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !u.hostname.endsWith('.googlevideo.com')) throw new Error('Host not allowed');
+  const r = await net.fetch(url, { headers });
+  return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
+});
+
 ipcMain.handle('chileno:http', async (_e, { url, method = 'GET', headers = {}, body } = {}) => {
   const u = new URL(url);
   if (u.protocol !== 'https:' || !ALLOWED_HOSTS.has(u.hostname)) throw new Error('Host not allowed');

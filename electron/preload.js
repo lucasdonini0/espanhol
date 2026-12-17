@@ -4,6 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('chilenoNative', {
   request: (opts) => ipcRenderer.invoke('chileno:http', opts),
+  requestBytes: (opts) => ipcRenderer.invoke('chileno:bytes', opts),
   getKeys: () => ipcRenderer.sendSync('chileno:keys:get'),
   setKeys: (keys) => ipcRenderer.send('chileno:keys:set', keys),
 });

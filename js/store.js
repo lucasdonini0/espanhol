@@ -30,6 +30,7 @@ function load(key, fallback) {
 export const local = load(LOCAL_KEY, {
   deviceId: '',
   github: { token: '', repo: 'lucasdonini0/espanhol-data', path: 'data.json' },
+  files: {},     // video files present on this device (by library id)
   lastSync: 0,
   lastSha: '',
 });
@@ -41,6 +42,7 @@ export const data = load(DATA_KEY, {
   v: 1,
   stats: {},     // stats[deviceId][yyyy-mm-dd][metric] = number (seconds or counts)
   vocab: {},     // vocab[id] = { word, lemma, en, pos, register, sentence, card, createdAt, updatedAt, deleted? }
+  videos: {},    // videos[id] = { name, youtube?, segments, en, source, createdAt, updatedAt, deleted? }
   practice: {},  // practice[topicId] = { best, rounds, updatedAt }
   chats: {},     // chats[id] = { scenario, title, messages:[...], updatedAt, deleted? }
   settings: { updatedAt: 0, syncKeys: true },

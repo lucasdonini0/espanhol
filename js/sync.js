@@ -81,6 +81,7 @@ export function merge(a, b) {
     vocab: mergeMap(a.vocab, b.vocab),
     chats: mergeMap(a.chats, b.chats),
     practice: mergeMap(a.practice, b.practice),
+    videos: mergeMap(a.videos, b.videos),
     settings: newer(a.settings, b.settings),
     keys: newer(a.keys, b.keys || {}),
   };

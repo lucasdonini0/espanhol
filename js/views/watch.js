@@ -1,16 +1,16 @@
 import { transcribe, translateLines } from '../ai.js';
 import { audioChunks } from '../audio.js';
-import { idb, count, isSaved, setVideoPlaying } from '../store.js';
+import { count, isSaved, setVideoPlaying } from '../store.js';
+import { fileId, listVideos, getVideo, putVideo, deleteVideo, markFileHere } from '../library.js';
 import { $, esc, wordSpans, fmtClock, errorBox, toast } from '../ui.js';
 import { showWordCard } from '../wordcard.js';
 import { icon } from '../icons.js';
-import { parseYouTubeId, canReadYouTube, youTubeTranscript, youTubePlayer } from '../youtube.js';
+import { parseYouTubeId, canReadYouTube, youTubeTranscript, youTubeAudio, youTubePlayer } from '../youtube.js';
 
 let current = null; // { id, file?, url?, yt?, tr, resumeAt }
 let active = null;  // the playing video: <video> or the YouTube player wrapper
 const prefs = { en: false, caps: true, autoPause: false };
 
-const fileId = (f) => `${f.name}|${f.size}|${f.lastModified}`;
 
 export function mount(root) {
   if (current) { renderPlayer(root); }
@@ -45,7 +45,7 @@ async function renderPicker(root, err = '') {
     </div>
     <div class="card" style="margin-top:16px">
       <h2>${icon('clock')} Captioned before</h2>
-      <div class="muted small" style="margin-bottom:6px">Saved on this device. Pick the same file again and the captions load instantly.</div>
+      <div class="muted small" style="margin-bottom:6px">Captions sync between your devices. Video files stay on the device where you opened them.</div>
       <div id="lib"><span class="spinner"></span></div>
     </div>
     </div>`;
@@ -63,52 +63,67 @@ async function renderPicker(root, err = '') {
   $('#ytGo', root).onclick = goYt;
   ytUrl.onkeydown = (e) => { if (e.key === 'Enter') goYt(); };
 
-  const items = (await idb.all('transcripts').catch(() => [])).sort((a, b) => b.value.createdAt - a.value.createdAt);
-  $('#lib', root).innerHTML = items.length ? items.map(({ key, value }) => `
-    <div class="lib-item" ${value.youtube ? `data-yt="${esc(value.youtube)}" style="cursor:pointer"` : `data-file="1" style="cursor:pointer"`}>
-      <div class="lib-ic ${value.youtube ? 'red' : ''}">${icon(value.youtube ? 'youtube' : 'film')}</div>
-      <div class="grow"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(value.name)}</div><div class="muted small">${value.segments.length} lines · ${fmtClock(value.segments.at(-1)?.end)} · ${new Date(value.createdAt).toLocaleDateString()}</div></div>
-      <button class="btn icon ghost danger" data-del="${esc(key)}" title="Delete">${icon('trash')}</button>
+  const items = await listVideos();
+  if (!root.contains(input)) return;
+  $('#lib', root).innerHTML = items.length ? items.map((v) => `
+    <div class="lib-item" ${v.youtube ? `data-yt="${esc(v.youtube)}"` : `data-file="${esc(v.id)}"`} style="cursor:pointer">
+      <div class="lib-ic ${v.youtube ? 'red' : ''}">${icon(v.youtube ? 'youtube' : 'film')}</div>
+      <div class="grow"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.name)}</div>
+        <div class="muted small">${v.segments.length} lines · ${fmtClock(v.segments.at(-1)?.end)} · ${new Date(v.createdAt).toLocaleDateString()}
+        ${v.here ? '' : ' · <span class="not-here">File not on this device — tap to pick it</span>'}</div></div>
+      <button class="btn icon ghost danger" data-del="${esc(v.id)}" title="Delete">${icon('trash')}</button>
     </div>`).join('') : '<div class="muted small" style="padding:6px 0">Nothing yet.</div>';
-  root.querySelectorAll('[data-del]').forEach((b) => b.onclick = async (e) => {
+  root.querySelectorAll('[data-del]').forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
-    await idb.del('transcripts', b.dataset.del); renderPicker(root);
+    deleteVideo(b.dataset.del); renderPicker(root);
   });
   root.querySelectorAll('[data-yt]').forEach((el) => el.onclick = () => openYouTube(root, el.dataset.yt));
   root.querySelectorAll('[data-file]').forEach((el) => el.onclick = () => input.click());
+  // (Picking the file again matches it by name and size, so the synced captions are reused.)
+}
+
+function progressScreen(root, ic, name, red = false) {
+  root.innerHTML = `
+    <div class="hero"><h1>Captioning<span class="g">…</span></h1></div>
+    <div class="card stack">
+      <div class="row"><div class="lib-ic ${red ? 'red' : ''}">${icon(ic)}</div><b class="grow">${esc(name)}</b><span class="spinner"></span></div>
+      <div id="st" class="muted">Preparing…</div>
+      <div class="progress"><div id="bar"></div></div>
+      <div class="muted small">Keep this screen open. A 10-minute video usually takes under a minute.</div>
+    </div>`;
+  return { st: $('#st', root), bar: $('#bar', root) };
+}
+
+// Audio → Whisper captions. `from` = where the progress bar starts (after a download).
+async function captionAudio(file, st, bar, from = 0) {
+  const chunks = await audioChunks(file, (m) => { st.textContent = m; });
+  const segments = [];
+  for (let i = 0; i < chunks.length; i++) {
+    st.textContent = chunks.length > 1 ? `Transcribing part ${i + 1} of ${chunks.length}…` : 'Transcribing…';
+    bar.style.width = `${from + (i / chunks.length) * (100 - from) + 3}%`;
+    const segs = await transcribe(chunks[i].blob, chunks[i].name);
+    segs.forEach((s) => segments.push({ start: s.start + chunks[i].offset, end: s.end + chunks[i].offset, text: s.text }));
+  }
+  bar.style.width = '100%';
+  if (!segments.length) throw new Error('No speech was found in this video.');
+  return segments;
 }
 
 async function openFile(root, file) {
   const id = fileId(file);
-  let tr = await idb.get('transcripts', id).catch(() => null);
+  let tr = await getVideo(id);
   if (!tr) {
-    root.innerHTML = `
-      <div class="hero"><h1>Captioning<span class="g">…</span></h1></div>
-      <div class="card stack">
-        <div class="row"><div class="lib-ic">${icon('film')}</div><b class="grow">${esc(file.name)}</b><span class="spinner"></span></div>
-        <div id="st" class="muted">Preparing…</div>
-        <div class="progress"><div id="bar"></div></div>
-        <div class="muted small">Keep this screen open. A 10-minute video usually takes under a minute.</div>
-      </div>`;
-    const st = $('#st', root), bar = $('#bar', root);
+    const { st, bar } = progressScreen(root, 'film', file.name);
     try {
-      const chunks = await audioChunks(file, (m) => { st.textContent = m; });
-      const segments = [];
-      for (let i = 0; i < chunks.length; i++) {
-        st.textContent = chunks.length > 1 ? `Transcribing part ${i + 1} of ${chunks.length}…` : 'Transcribing…';
-        bar.style.width = `${(i / chunks.length) * 100 + 5}%`;
-        const segs = await transcribe(chunks[i].blob, chunks[i].name);
-        segs.forEach((s) => segments.push({ start: s.start + chunks[i].offset, end: s.end + chunks[i].offset, text: s.text }));
-      }
-      bar.style.width = '100%';
-      if (!segments.length) throw new Error('No speech was found in this video.');
-      tr = { name: file.name, segments, en: null, createdAt: Date.now() };
-      await idb.set('transcripts', id, tr);
+      const segments = await captionAudio(file, st, bar);
+      tr = { name: file.name, segments, en: null, source: 'whisper', createdAt: Date.now() };
+      putVideo(id, tr);
       count('videos');
     } catch (e) {
       return renderPicker(root, e.message);
     }
   }
+  markFileHere(id);
   if (current?.url) URL.revokeObjectURL(current.url);
   current = { id, file, url: URL.createObjectURL(file), tr, resumeAt: 0 };
   renderPlayer(root);
@@ -116,17 +131,26 @@ async function openFile(root, file) {
 
 async function openYouTube(root, ytId) {
   const id = 'yt|' + ytId;
-  let tr = await idb.get('transcripts', id).catch(() => null);
+  let tr = await getVideo(id);
   if (!tr) {
-    root.innerHTML = `
-      <div class="hero"><h1>Loading<span class="g">…</span></h1></div>
-      <div class="card stack">
-        <div class="row"><div class="lib-ic red">${icon('youtube')}</div><b class="grow">Getting the Spanish captions from YouTube</b><span class="spinner"></span></div>
-      </div>`;
+    const { st, bar } = progressScreen(root, 'youtube', 'YouTube video', true);
+    st.textContent = 'Looking for Spanish captions on YouTube…';
     try {
       const r = await youTubeTranscript(ytId);
-      tr = { name: r.title, youtube: ytId, auto: r.auto, segments: r.segments, en: null, createdAt: Date.now() };
-      await idb.set('transcripts', id, tr);
+      if (r.noCaptions) {
+        // No captions on YouTube: download the audio and make our own with Whisper
+        root.querySelector('b.grow').textContent = r.title;
+        st.textContent = 'No Spanish captions on YouTube. Downloading the audio…';
+        const audio = await youTubeAudio(ytId, (p) => {
+          bar.style.width = `${p * 40}%`;
+          st.textContent = `No Spanish captions on YouTube. Downloading the audio… ${Math.round(p * 100)}%`;
+        });
+        const segments = await captionAudio(audio, st, bar, 40);
+        tr = { name: r.title, youtube: ytId, segments, en: null, source: 'whisper', createdAt: Date.now() };
+      } else {
+        tr = { name: r.title, youtube: ytId, auto: r.auto, segments: r.segments, en: null, source: 'youtube', createdAt: Date.now() };
+      }
+      putVideo(id, tr);
       count('videos');
     } catch (e) {
       return renderPicker(root, e.message);
@@ -256,7 +280,7 @@ async function renderPlayer(root) {
           for (let k = 0; k < part.length; k++) out.push(en[k] || '');
         }
         tr.en = out;
-        await idb.set('transcripts', current.id, tr);
+        putVideo(current.id, tr);
       } catch (err) { toast(err.message, 5000); btn.disabled = false; label.textContent = 'English'; return; }
       btn.disabled = false; label.textContent = 'English';
     }
