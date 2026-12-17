@@ -10,6 +10,7 @@ export const FEATURES = {
   screenshot: { label: 'Screenshots', color: '#6d8fd6' },
   chat: { label: 'Chat', color: '#f08a80' },
   words: { label: 'Words', color: '#9ca3af' },
+  practice: { label: 'Exercises', color: '#7f1d1d' },
 };
 export const COUNTERS = {
   lookups: 'Words looked up',
@@ -18,6 +19,7 @@ export const COUNTERS = {
   translations: 'Translations',
   screenshots: 'Screenshots translated',
   videos: 'Videos captioned',
+  exercises: 'Exercises done',
 };
 
 function load(key, fallback) {
@@ -39,6 +41,7 @@ export const data = load(DATA_KEY, {
   v: 1,
   stats: {},     // stats[deviceId][yyyy-mm-dd][metric] = number (seconds or counts)
   vocab: {},     // vocab[id] = { word, lemma, en, pos, register, sentence, card, createdAt, updatedAt, deleted? }
+  practice: {},  // practice[topicId] = { best, rounds, updatedAt }
   chats: {},     // chats[id] = { scenario, title, messages:[...], updatedAt, deleted? }
   settings: { updatedAt: 0, syncKeys: true },
   keys: { updatedAt: 0, groq: '' },

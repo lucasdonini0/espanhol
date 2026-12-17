@@ -83,7 +83,7 @@ function drawChat(root, start = false) {
       const nw = i >= shown ? ' new' : '';
       if (m.role === 'me') {
         return `<div class="msg me${nw}">${esc(m.text)}</div>` + (m.correction?.needed
-          ? `<div class="corr${nw}">${icon('pen')} <b>${esc(m.correction.corrected)}</b><div class="muted">${esc(m.correction.explanation)}</div></div>` : '');
+          ? `<div class="corr${nw}">${icon('pen')} <b>${esc(m.correction.corrected)}</b><div class="muted">${esc(m.correction.explanation)}</div>${m.correction.rule ? `<div class="rule-note">${icon('book')} ${esc(m.correction.rule)}</div>` : ''}</div>` : '');
       }
       return `<div class="msg bot${nw}"><div>${wordSpans(m.text, isSaved)}</div>
         ${m.showEn ? `<div class="en">${esc(m.en)}</div>` : ''}

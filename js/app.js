@@ -7,6 +7,7 @@ import { icon, FLAG } from './icons.js';
 import * as watch from './views/watch.js';
 import * as translate from './views/translate.js';
 import * as chat from './views/chat.js';
+import * as practice from './views/practice.js';
 import * as words from './views/words.js';
 import * as progress from './views/progress.js';
 import * as settings from './views/settings.js';
@@ -14,6 +15,7 @@ import * as settings from './views/settings.js';
 const VIEWS = {
   watch: { mod: watch, feature: 'video' },
   translate: { mod: translate, feature: 'translate' },
+  practice: { mod: practice, feature: 'practice' },
   chat: { mod: chat, feature: 'chat' },
   words: { mod: words, feature: 'words' },
   progress: { mod: progress, feature: null },
@@ -38,7 +40,7 @@ $('#themeBtn').onclick = () => {
 };
 drawTheme();
 $$('.tabbar button').forEach((b) => b.insertAdjacentHTML('afterbegin', icon(b.dataset.ic)));
-const TABS = ['watch', 'translate', 'chat', 'words', 'progress'];
+const TABS = ['watch', 'translate', 'practice', 'chat', 'words', 'progress'];
 
 let cleanup = null;
 function route() {

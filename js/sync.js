@@ -80,6 +80,7 @@ export function merge(a, b) {
     stats: mergeStats(a.stats, b.stats),
     vocab: mergeMap(a.vocab, b.vocab),
     chats: mergeMap(a.chats, b.chats),
+    practice: mergeMap(a.practice, b.practice),
     settings: newer(a.settings, b.settings),
     keys: newer(a.keys, b.keys || {}),
   };

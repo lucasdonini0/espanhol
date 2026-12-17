@@ -198,11 +198,12 @@ const CHAT_SCHEMA = {
     reply: { ...S, description: 'Your next message in character, in Chilean Spanish. 1-3 short sentences, like a real chat.' },
     reply_en: { ...S, description: 'English translation of reply.' },
     correction: {
-      type: 'object', additionalProperties: false, required: ['needed', 'corrected', 'explanation'],
+      type: 'object', additionalProperties: false, required: ['needed', 'corrected', 'explanation', 'rule'],
       properties: {
         needed: { type: 'boolean', description: 'true if the learner\'s last message had a mistake or sounded unnatural for Chile.' },
         corrected: { ...S, description: 'How a Chilean would say the learner\'s last message. "" if not needed.' },
-        explanation: { ...S, description: 'Short English explanation. "" if not needed.' },
+        explanation: { ...S, description: 'Short English explanation of what was wrong. "" if not needed.' },
+        rule: { ...S, description: 'If the mistake was grammar: the grammar rule behind it, in simple English for a beginner, with a mini example (e.g. "Gustar: use gustan for plural things — me gustan los perros."). "" if not grammar or not needed.' },
       },
     },
   },
@@ -245,4 +246,70 @@ export async function transcribe(blob, filename, onProgress) {
   }
   const j = await r.json();
   return (j.segments || []).map((s) => ({ start: s.start, end: s.end, text: s.text.trim() }));
+}
+
+// ---------------- Exercises ----------------
+const EX_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['exercises'],
+  properties: {
+    exercises: {
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false,
+        required: ['type', 'question', 'options', 'answer', 'hint', 'english', 'explanation'],
+        properties: {
+          type: { type: 'string', enum: ['choice', 'fill', 'translate', 'order', 'listen'] },
+          question: { ...S, description: 'choice/fill: Spanish sentence with ___ for the gap. translate: the ENGLISH sentence to translate. order/listen: "".' },
+          options: { type: 'array', items: S, description: 'choice: 3 options (one correct). Others: [].' },
+          answer: { ...S, description: 'choice/fill: the word(s) that go in the gap. translate/order/listen: the full correct Spanish sentence.' },
+          hint: { ...S, description: 'fill: the base form in brackets-free text, e.g. "estar" or "hablar (yo)". Others: short hint or "".' },
+          english: { ...S, description: 'English meaning of the complete Spanish sentence.' },
+          explanation: { ...S, description: 'One or two short sentences in English explaining WHY the answer is right, naming the grammar rule.' },
+        },
+      },
+    },
+  },
+};
+
+export async function makeExercises(topic, words = []) {
+  const r = await askJSON({
+    system: `Write ${8} short exercises for a BEGINNER (A1-A2) learning Spanish to live in Chile.
+Topic: ${topic.ai}
+Mix of types, in this order: choice, fill, choice, translate, fill, order, listen, translate.
+Rules:
+- Sentences are short (4-9 words), everyday life in Chile (micro, metro, feria, completos, carrete, trabajo, depa).
+- Use standard grammar that is correct everywhere. Chilean words (po, al tiro, luca, micro, polola) are welcome as vocabulary; only use voseo chileno when the topic is Chilean Spanish.
+- choice: exactly 3 options, plausible mistakes a beginner makes; only one correct.
+- fill: exactly one gap ___, the answer is 1-3 words, and ONLY ONE answer can fit (add the subject, e.g. "Tú ___ en el carrete", when the person would be ambiguous). "hint" = the base form, e.g. "estar" or "gustar".
+- Every gap / question must have exactly one correct answer.
+- order and listen: "answer" is one plain natural sentence of 4-8 words (no slashes); "question" is "" and "options" is [].
+- translate: "question" is ONLY the English sentence (no "Translate:" prefix); a simple English sentence with exactly one natural Spanish answer; put the most natural one in "answer".
+- Vary the sentences; do not repeat vocabulary.`,
+    content: words.length ? `Use some of these saved words: ${words.slice(0, 30).join(', ')}` : 'Write the exercises.',
+    schema: EX_SCHEMA,
+    maxTokens: 5000,
+  });
+  return r.exercises;
+}
+
+const GRADE_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['verdict', 'corrected', 'explanation', 'rule'],
+  properties: {
+    verdict: { type: 'string', enum: ['correct', 'almost', 'wrong'], description: 'almost = right idea with a small slip (accent, one letter, article).' },
+    corrected: { ...S, description: 'The learner\'s sentence corrected with as few changes as possible (or the model answer if it was far off).' },
+    explanation: { ...S, description: 'Short, friendly English explanation of each mistake. If correct, say what was good in one sentence.' },
+    rule: { ...S, description: 'The grammar rule involved, in simple English with a mini example. "" if none.' },
+  },
+};
+
+/** Grades a free-text Spanish answer. Accepts any correct, natural translation. */
+export function gradeAnswer({ prompt, model, answer, topic }) {
+  return askJSON({
+    system: `Grade a beginner's Spanish answer. Topic being practised: ${topic}.
+Accept ANY correct, natural Spanish answer, not only the model answer (different word order, synonyms, dropped subject pronouns, Chilean words are all fine).
+Ignore capitalization and missing ¿ ¡ marks. A missing accent alone is "almost".`,
+    content: `Task: translate into Spanish: "${prompt}"\nModel answer: "${model}"\nLearner wrote: "${answer}"`,
+    schema: GRADE_SCHEMA,
+    maxTokens: 1500,
+  });
 }
