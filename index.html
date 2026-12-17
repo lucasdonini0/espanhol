@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chileno</title>
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Learn Chilean Spanish: video captions, translator, chat practice and progress tracking.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="flag">🇨🇱</span> Chileno</div>
+    <div class="topbar-right">
+      <button id="syncBtn" class="icon-btn" title="Sync now"><span id="syncDot" class="dot"></span><span id="syncLabel">Sync</span></button>
+      <button class="icon-btn" data-nav="settings" title="Settings">⚙︎</button>
+    </div>
+  </header>
+
+  <main id="view"></main>
+
+  <nav class="tabbar">
+    <button data-nav="watch"><span class="ti">▶</span><span>Watch</span></button>
+    <button data-nav="translate"><span class="ti">⇄</span><span>Translate</span></button>
+    <button data-nav="chat"><span class="ti">💬</span><span>Chat</span></button>
+    <button data-nav="words"><span class="ti">★</span><span>Words</span></button>
+    <button data-nav="progress"><span class="ti">📈</span><span>Progress</span></button>
+  </nav>
+
+  <div id="sheet" class="sheet hidden" aria-hidden="true">
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel"><div class="sheet-grip"></div><div id="sheetBody"></div></div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
