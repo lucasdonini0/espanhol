@@ -6,6 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { autoUpdater } = require('electron-updater');
+const { captureAudio, cancelCapture } = require('./capture');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -104,20 +105,21 @@ ipcMain.on('chileno:keys:set', (_e, keys) => {
 
 // Only YouTube requests are allowed through the native bridge.
 const ALLOWED_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com']);
-// Binary downloads, only from YouTube's media servers (audio for captioning videos without captions)
-ipcMain.handle('chileno:bytes', async (_e, { url, headers = {} } = {}) => {
-  const u = new URL(url);
-  if (u.protocol !== 'https:' || !u.hostname.endsWith('.googlevideo.com')) throw new Error('Host not allowed');
-  const r = await net.fetch(url, { headers });
-  return { status: r.status, bytes: new Uint8Array(await r.arrayBuffer()) };
-});
-
 ipcMain.handle('chileno:http', async (_e, { url, method = 'GET', headers = {}, body } = {}) => {
   const u = new URL(url);
   if (u.protocol !== 'https:' || !ALLOWED_HOSTS.has(u.hostname)) throw new Error('Host not allowed');
   const r = await net.fetch(url, { method, headers, body });
   return { status: r.status, text: await r.text() };
 });
+
+// Records a YouTube video's audio in a hidden, silent player (for videos without captions)
+ipcMain.handle('chileno:capture', async (e, { id } = {}) => {
+  const wav = await captureAudio(String(id || ''), (p) => {
+    if (!e.sender.isDestroyed()) e.sender.send('chileno:capture:progress', p);
+  });
+  return new Uint8Array(wav);
+});
+ipcMain.on('chileno:capture:cancel', () => cancelCapture());
 
 app.whenReady().then(() => {
   // The embedded YouTube player refuses to play without a referrer (pages on app:// send none).

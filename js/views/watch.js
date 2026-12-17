@@ -1,11 +1,11 @@
 import { transcribe, translateLines } from '../ai.js';
 import { audioChunks } from '../audio.js';
-import { count, isSaved, setVideoPlaying } from '../store.js';
+import { data, count, isSaved, setVideoPlaying } from '../store.js';
 import { fileId, listVideos, getVideo, putVideo, deleteVideo, markFileHere } from '../library.js';
 import { $, esc, wordSpans, fmtClock, errorBox, toast } from '../ui.js';
 import { showWordCard } from '../wordcard.js';
 import { icon } from '../icons.js';
-import { parseYouTubeId, canReadYouTube, youTubeTranscript, youTubeAudio, youTubePlayer } from '../youtube.js';
+import { parseYouTubeId, canReadYouTube, youTubeTranscript, youTubePlayer, canCaptureYouTube, youTubeCapture, cancelYouTubeCapture } from '../youtube.js';
 
 let current = null; // { id, file?, url?, yt?, tr, resumeAt }
 let active = null;  // the playing video: <video> or the YouTube player wrapper
@@ -40,7 +40,7 @@ async function renderPicker(root, err = '') {
         <div class="in">${icon('youtube', 'yt')}<input type="url" id="ytUrl" placeholder="Paste a YouTube link…" ${canReadYouTube() ? '' : 'disabled'}></div>
         <button class="btn primary" id="ytGo" ${canReadYouTube() ? '' : 'disabled'}>${icon('play')} Open</button>
       </div>
-      ${canReadYouTube() ? '<div class="muted small" style="margin:8px 4px 0">Uses the video\'s Spanish captions from YouTube (automatic ones too).</div>'
+      ${canReadYouTube() ? '<div class="muted small" style="margin:8px 4px 0">Uses the video\'s Spanish captions from YouTube (automatic ones too). No captions? The PC app makes them.</div>'
         : '<div class="muted small" style="margin:8px 4px 0">YouTube links work in the PC and Android apps (Settings → Apps).</div>'}
     </div>
     <div class="card" style="margin-top:16px">
@@ -138,14 +138,22 @@ async function openYouTube(root, ytId) {
     try {
       const r = await youTubeTranscript(ytId);
       if (r.noCaptions) {
-        // No captions on YouTube: download the audio and make our own with Whisper
+        // No captions on YouTube: record the audio (hidden, silent player) and caption it with Whisper
+        if (!canCaptureYouTube()) throw new Error('This video has no Spanish captions. Open it once in the Chileno app on your PC: it makes captions there, and they sync to this device.');
+        if (!data.keys.groq) throw new Error('This video has no Spanish captions. Add your free Groq API key in Settings so Chileno can make them.');
         root.querySelector('b.grow').textContent = r.title;
-        st.textContent = 'No Spanish captions on YouTube. Downloading the audio…';
-        const audio = await youTubeAudio(ytId, (p) => {
-          bar.style.width = `${p * 40}%`;
-          st.textContent = `No Spanish captions on YouTube. Downloading the audio… ${Math.round(p * 100)}%`;
+        const note = root.querySelector('.card .small');
+        note.innerHTML = 'No Spanish captions on YouTube, so Chileno is listening to the video to make its own. No sound plays. This takes as long as the video. Keep the app open. <button class="btn sm" id="cancelcap" style="margin-left:6px">Cancel</button>';
+        $('#cancelcap', root).onclick = () => cancelYouTubeCapture();
+        const mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+        st.textContent = 'Starting the video…';
+        const audio = await youTubeCapture(ytId, ({ t, dur }) => {
+          if (!dur) return;
+          bar.style.width = `${(t / dur) * 80}%`;
+          st.textContent = `Listening to the video… ${mmss(t)} of ${mmss(dur)}`;
         });
-        const segments = await captionAudio(audio, st, bar, 40);
+        note.textContent = 'Almost done. Keep this screen open.';
+        const segments = await captionAudio(audio, st, bar, 80);
         tr = { name: r.title, youtube: ytId, segments, en: null, source: 'whisper', createdAt: Date.now() };
       } else {
         tr = { name: r.title, youtube: ytId, auto: r.auto, segments: r.segments, en: null, source: 'youtube', createdAt: Date.now() };
@@ -153,7 +161,7 @@ async function openYouTube(root, ytId) {
       putVideo(id, tr);
       count('videos');
     } catch (e) {
-      return renderPicker(root, e.message);
+      return renderPicker(root, e.message === 'Cancelled' ? '' : e.message);
     }
   }
   if (current?.url) URL.revokeObjectURL(current.url);
