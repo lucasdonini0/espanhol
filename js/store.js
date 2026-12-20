@@ -35,8 +35,8 @@ export const local = load(LOCAL_KEY, {
   lastSha: '',
 });
 if (!local.deviceId) local.deviceId = 'd' + Math.random().toString(36).slice(2, 10);
-export function saveLocal() { localStorage.setItem(LOCAL_KEY, JSON.stringify(local)); globalThis.window?.chilenoNative?.setKeys?.({ groq: '', githubToken: local.github.token }); }
-saveLocal();
+export function saveLocal() { localStorage.setItem(LOCAL_KEY, JSON.stringify(local)); backupKeys(); }
+localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 export const data = load(DATA_KEY, {
   v: 1,
@@ -49,19 +49,28 @@ export const data = load(DATA_KEY, {
   keys: { updatedAt: 0, groq: '' },
 });
 
-// Desktop app: restore the keys from the native backup file, and keep that file up to date
+// PC and Android apps: the keys are also kept outside the page storage (PC: encrypted file;
+// Android: the app's private settings), restored from there if the page storage loses them.
 const native = globalThis.window?.chilenoNative;
+const androidKeys = globalThis.window?.Capacitor?.Plugins?.Keys;
+let savedKeys = '';
 function backupKeys() {
-  if (native?.setKeys && (data.keys.groq || local.github.token)) native.setKeys({ groq: data.keys.groq, githubToken: local.github.token });
+  const k = { groq: data.keys.groq || '', githubToken: local.github.token || '' };
+  if (!k.groq && !k.githubToken) return;
+  const s = JSON.stringify(k);
+  if (s === savedKeys) return;
+  savedKeys = s;
+  if (native?.setKeys) native.setKeys(k);
+  else androidKeys?.set(k).catch(() => {});
 }
-if (native?.getKeys) {
-  try {
-    const k = native.getKeys() || {};
+try {
+  const k = native?.getKeys ? native.getKeys() : androidKeys ? await androidKeys.get() : null;
+  if (k) {
     if (!data.keys.groq && k.groq) { data.keys = { ...data.keys, groq: k.groq, updatedAt: data.keys.updatedAt || 1 }; localStorage.setItem(DATA_KEY, JSON.stringify(data)); }
     if (!local.github.token && k.githubToken) { local.github = { ...local.github, token: k.githubToken }; saveLocal(); }
-    backupKeys();
-  } catch {}
-}
+  }
+} catch {}
+backupKeys();
 
 let dirty = false;
 const listeners = new Set();
